@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>上传图片</title>
+</head>
+<body>
+    <h2>上传图片</h2>
+    <input type="file" id="fileInput" accept="image/*">
+    <button onclick="uploadFile()">上传</button>
+    <p id="result"></p>
+
+    <!-- 预览上传的图片 -->
+    <img id="previewImage" style="max-width: 300px; display: none;">
+
+    <script>
+        // 监听文件选择事件，并预览图片
+        document.getElementById('fileInput').addEventListener('change', function(event) {
+            let file = event.target.files[0];
+            if (file) {
+                let imageURL = URL.createObjectURL(file);
+                let imgElement = document.getElementById('previewImage');
+                imgElement.src = imageURL;
+                imgElement.style.display = "block";
+            }
+        });
+
+        // 上传文件
+        function uploadFile() {
+            let fileInput = document.getElementById('fileInput');
+            let file = fileInput.files[0];
+            if (!file) {
+                document.getElementById('result').innerText = "请选择一个文件";
+                return;
+            }
+
+            let formData = new FormData();
+            formData.append("file", file);
+
+            fetch("/upload", {
+                method: "POST",
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('result').innerText = data.message || data.error;
+            })
+            .catch(error => console.error("上传失败", error));
+        }
+    </script>
+</body>
+</html>
