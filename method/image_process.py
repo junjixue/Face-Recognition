@@ -86,7 +86,7 @@ def facenet(img_path, yolomodel, facemodel, device, idx_to_label):
         cv2.putText(output_image, label, (x1, text_y), font, font_scale, color, thickness)
 
         # 保存带框的图像
-        output_path = f"../dataset/{current_time}daikuang.jpg"
+        output_path = f"./uploads/{current_time}daikuang.jpg"
         cv2.imwrite(output_path, output_image)
         print(f"保存带框图像成功：{output_path}")
 
@@ -94,4 +94,4 @@ def facenet(img_path, yolomodel, facemodel, device, idx_to_label):
 
     else:
         print("未检测到目标")
-        return None,None
+        return None, None

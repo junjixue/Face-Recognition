@@ -3,21 +3,147 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>上传图片</title>
+    <title>基于卷积神经网络的人脸识别系统</title>
+    <style>
+        body {
+            background: url('../static/粒子特效背景.gif');
+            background-size: cover;
+            margin: 0;
+            height: 100vh;
+            font-family: Arial, sans-serif;
+        }
+
+        .center-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: rgba(0, 0, 0, 0.7);
+            padding: 30px;
+            border-radius: 10px;
+            text-align: center;
+            width: 80%;
+            max-width: 800px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+        }
+
+        .image-container {
+            display: flex;
+            justify-content: space-around;
+            flex-wrap: wrap;
+            margin: 20px 0;
+            gap: 20px;
+        }
+
+        .image-box {
+            flex: 1;
+            min-width: 300px;
+            margin: 10px;
+            background-color: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        .image-box h3 {
+            color: aliceblue;
+            margin-bottom: 10px;
+        }
+
+        #result {
+            color: #4CAF50;
+            font-weight: bold;
+            font-size: 18px;
+            padding: 10px;
+            background-color: rgba(0, 0, 0, 0.5);
+            border-radius: 5px;
+            margin-top: 20px;
+            transition: all 0.3s ease;
+        }
+
+        #result.error {
+            color: #f44336;
+        }
+
+        button {
+            padding: 10px 25px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+
+        #uploadBtn {
+            background: #4CAF50;
+            color: white;
+        }
+
+        #uploadBtn:hover {
+            background: #45a049;
+        }
+
+        #cancelBtn {
+            background: #f44336;
+            color: white;
+            margin-left: 10px;
+        }
+
+        #cancelBtn:hover {
+            background: #d32f2f;
+        }
+
+        .loading {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top: 4px solid #4CAF50;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 10px auto;
+            display: none;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
 </head>
-<body style="background: url('../static/粒子特效背景.gif'); background-size: cover">
-    <h2>上传图片</h2>
-    <input type="file" id="fileInput" accept="image/*">
-    <button onclick="uploadFile()">上传</button>
-    <p id="result"></p>
+<body>
+    <h1 style="color: aliceblue; font-size: 48px; text-align: center; padding-top: 0px;">
+        基于卷积神经网络的人脸识别系统
+    </h1>
 
-    <!-- 预览上传的图片 -->
-    <img id="previewImage" style="max-width: 300px; display: none;">
+    <div class="center-container">
+        <div class="image-container">
+            <div class="image-box">
+                <h3>上传的图片/摄像头画面</h3>
+                <img id="previewImage" style="max-width: 100%; display: none; margin: 0 auto; border-radius: 4px;">
+                <video id="cameraFeed" style="max-width: 100%; display: none; margin: 0 auto; border-radius: 4px;" autoplay></video>
+            </div>
+            <div class="image-box">
+                <h3>处理后的图片</h3>
+                <img id="processedImage" style="max-width: 100%; display: none; margin: 0 auto; border-radius: 4px;">
+            </div>
+        </div>
 
-    <!-- 显示处理后的图片 -->
-    <img id="processedImage" style="max-width: 300px; display: none;">
+        <h2 style="color: aliceblue; margin-top: 0;">上传图片</h2>
+        <input type="file" id="fileInput" accept="image/*" style="margin-bottom: 15px;">
+        <div>
+            <button id="uploadBtn" onclick="uploadFile()">上传</button>
+            <button id="cancelBtn" onclick="cancelUpload()">取消</button>
+            <button id="cameraBtn" onclick="toggleCamera()">开启摄像头</button>
+            <button id="captureBtn" onclick="captureAndProcess()" style="display: none;">拍照识别</button>
+        </div>
+
+        <div class="loading" id="loadingSpinner"></div>
+        <p id="result"></p>
+    </div>
 
     <script>
+        let stream = null;
+        let isCameraOn = false;
+
         // 监听文件选择事件，并预览图片
         document.getElementById('fileInput').addEventListener('change', function(event) {
             let file = event.target.files[0];
@@ -26,6 +152,17 @@
                 let imgElement = document.getElementById('previewImage');
                 imgElement.src = imageURL;
                 imgElement.style.display = "block";
+
+                // 隐藏摄像头画面
+                document.getElementById('cameraFeed').style.display = "none";
+                if (stream) {
+                    stopCamera();
+                }
+
+                // 重置状态
+                document.getElementById('result').innerText = '';
+                document.getElementById('result').className = '';
+                document.getElementById('processedImage').style.display = 'none';
             }
         });
 
@@ -35,29 +172,150 @@
             let file = fileInput.files[0];
             if (!file) {
                 document.getElementById('result').innerText = "请选择一个文件";
+                document.getElementById('result').className = 'error';
                 return;
             }
 
+            processImage(file);
+        }
+
+        // 处理图片（上传或摄像头捕获）
+        function processImage(imageBlob) {
+            // 显示加载动画
+            document.getElementById('loadingSpinner').style.display = 'block';
+            document.getElementById('result').innerText = "图片处理中，请稍候...";
+            document.getElementById('result').className = '';
+
             let formData = new FormData();
-            formData.append("file", file);
+            formData.append("file", imageBlob);
 
             fetch("/upload", {
                 method: "POST",
                 body: formData
             })
-            .then(response => response.json())
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error('网络响应不正常');
+                }
+                return response.json();
+            })
             .then(data => {
+                // 隐藏加载动画
+                document.getElementById('loadingSpinner').style.display = 'none';
+
                 if (data.error) {
                     document.getElementById('result').innerText = data.error;
+                    document.getElementById('result').className = 'error';
                 } else {
-                    document.getElementById('result').innerText = data.message;
+                    // 显示处理结果
+                    let resultText = `识别结果: ${data.label}`;
+                    if (data.message) {
+                        resultText = `${data.message} | ${resultText}`;
+                    }
+                    document.getElementById('result').innerText = resultText;
+                    document.getElementById('result').className = '';
+
                     // 显示处理后的图片
                     let processedImageElement = document.getElementById('processedImage');
                     processedImageElement.src = data.processed_image_url;
                     processedImageElement.style.display = "block";
                 }
             })
-            .catch(error => console.error("上传失败", error));
+            .catch(error => {
+                // 隐藏加载动画
+                document.getElementById('loadingSpinner').style.display = 'none';
+
+                console.error("上传失败", error);
+                document.getElementById('result').innerText = "上传失败: " + error.message;
+                document.getElementById('result').className = 'error';
+            });
+        }
+
+        // 取消上传，清除预览和结果
+        function cancelUpload() {
+            // 清除文件输入
+            document.getElementById('fileInput').value = '';
+
+            // 隐藏图片预览
+            document.getElementById('previewImage').style.display = 'none';
+            document.getElementById('processedImage').style.display = 'none';
+
+            // 清除结果消息
+            document.getElementById('result').innerText = '';
+            document.getElementById('result').className = '';
+
+            // 清除图片src以释放内存
+            document.getElementById('previewImage').src = '';
+            document.getElementById('processedImage').src = '';
+
+            // 隐藏加载动画
+            document.getElementById('loadingSpinner').style.display = 'none';
+        }
+
+        // 开启/关闭摄像头
+        function toggleCamera() {
+            if (isCameraOn) {
+                stopCamera();
+            } else {
+                startCamera();
+            }
+        }
+
+        // 开启摄像头
+        function startCamera() {
+            navigator.mediaDevices.getUserMedia({ video: true })
+                .then(function(s) {
+                    stream = s;
+                    let cameraFeed = document.getElementById('cameraFeed');
+                    cameraFeed.srcObject = stream;
+                    cameraFeed.style.display = "block";
+                    document.getElementById('previewImage').style.display = "none";
+
+                    isCameraOn = true;
+                    document.getElementById('cameraBtn').textContent = "关闭摄像头";
+                    document.getElementById('captureBtn').style.display = "inline-block";
+                })
+                .catch(function(err) {
+                    console.error("摄像头访问错误: ", err);
+                    document.getElementById('result').innerText = "无法访问摄像头: " + err.message;
+                    document.getElementById('result').className = 'error';
+                });
+        }
+
+        // 关闭摄像头
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                document.getElementById('cameraFeed').srcObject = null;
+                document.getElementById('cameraFeed').style.display = "none";
+                stream = null;
+            }
+            isCameraOn = false;
+            document.getElementById('cameraBtn').textContent = "开启摄像头";
+            document.getElementById('captureBtn').style.display = "none";
+        }
+
+        // 拍照并处理
+        function captureAndProcess() {
+            if (!isCameraOn) return;
+
+            let cameraFeed = document.getElementById('cameraFeed');
+            let canvas = document.createElement('canvas');
+            canvas.width = cameraFeed.videoWidth;
+            canvas.height = cameraFeed.videoHeight;
+            let ctx = canvas.getContext('2d');
+            ctx.drawImage(cameraFeed, 0, 0, canvas.width, canvas.height);
+
+            // 显示捕获的画面
+            let previewImage = document.getElementById('previewImage');
+            previewImage.src = canvas.toDataURL('image/jpeg');
+            previewImage.style.display = "block";
+            document.getElementById('cameraFeed').style.display = "none";
+
+            // 将canvas转为Blob并发送
+            canvas.toBlob(function(blob) {
+                processImage(blob);
+            }, 'image/jpeg', 0.95);
         }
     </script>
 </body>

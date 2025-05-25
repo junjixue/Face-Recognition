@@ -16,4 +16,5 @@ facemodel.eval()  # 将模型设置为评估模式
 
 img_path = '../dataset/下载.jpeg'
 result = image_process.facenet(img_path,yolomodel,facemodel,device,idx_to_label) #返回两个参数 label名称，带框图片地址
+print(f"result的第二个元素是：{result[1]}")
 print(result)
